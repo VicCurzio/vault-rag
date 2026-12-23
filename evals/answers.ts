@@ -1,6 +1,6 @@
 // Evals sobre la RESPUESTA, no sobre lo que se recupera.
 //
-//   npm run eval:answers            las 34 preguntas
+//   npm run eval:answers            todas las preguntas
 //   npm run eval:answers -- --limit 5
 //
 // Necesita ANTHROPIC_API_KEY: es el unico eval que llama al modelo.
@@ -46,27 +46,46 @@ const cases: Case[] = JSON.parse(
   .filter((item: Partial<Case>) => typeof item.question === "string")
   .slice(0, limit);
 
-// Las rutas se reconocen por terminar en .md. Es deliberadamente simple: si el
-// modelo cita de otra forma, el eval lo cuenta como "no cito", que es
-// exactamente lo que queremos que pase — la instruccion le pide la ruta.
-//
-// Los parentesis NO van en el patron, aunque las citas vengan entre parentesis.
-// Con ellos adentro el patron se come el renglon entero y cierra en el ultimo
-// .md, asi que "A (a/b.md) y B (c/d.md)" contaba UNA cita en vez de dos. Lo
-// agarro un caso de prueba antes de gastar una sola llamada al modelo.
-const RUTA = /[\w .\-/]+\.md/g;
+const existentes = new Set(
+  (await pool.query<{ path: string }>("select path from notes")).rows.map((r) => r.path),
+);
 
-const citadas = (texto: string) => [...new Set(texto.match(RUTA) ?? [])].map((r) => r.trim());
+// Primero se buscan las rutas que existen, comparando el texto tal cual: asi
+// andan las que llevan acentos o espacios, y "(ver a/b.md)" cuenta como a/b.md.
+// Van de la mas larga a la mas corta y se borran al encontrarlas, para que
+// "x/a.md" no cuente ademas como "a.md".
+//
+// Lo que quede terminado en .md no esta en el indice: es una ruta inventada. De
+// esas se toma solo el tramo sin espacios, que alcanza para mostrar cual fue.
+const porLargo = [...existentes].sort((a, b) => b.length - a.length);
+const PEGADO = /[\p{L}\p{N}_\-/.]/u;
+
+function citadas(texto: string): string[] {
+  let resto = texto.normalize("NFC");
+  const rutas: string[] = [];
+
+  for (const ruta of porLargo) {
+    const buscada = ruta.normalize("NFC");
+    let desde = 0;
+    for (let i = resto.indexOf(buscada); i !== -1; i = resto.indexOf(buscada, desde)) {
+      if (i > 0 && PEGADO.test(resto[i - 1])) {
+        desde = i + 1;
+        continue;
+      }
+      if (!rutas.includes(ruta)) rutas.push(ruta);
+      resto = `${resto.slice(0, i)} ${resto.slice(i + buscada.length)}`;
+      desde = i;
+    }
+  }
+
+  return [...rutas, ...new Set(resto.match(/[^\s()[\]`"',;]+\.md/g) ?? [])];
+}
 
 // Una respuesta cuenta como "se planto" si dice que no encontro nada y no
 // nombra ninguna nota. Las dos cosas: decir que no sabe y ademas citar algo
 // seria peor que cualquiera de las dos por separado.
 const sePlanto = (texto: string) =>
   /no encontr[eé]/i.test(texto) && citadas(texto).length === 0;
-
-const existentes = new Set(
-  (await pool.query<{ path: string }>("select path from notes")).rows.map((r) => r.path),
-);
 
 const conRespuesta = cases.filter((c) => c.expect !== null);
 const sinRespuesta = cases.filter((c) => c.expect === null);

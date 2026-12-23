@@ -25,6 +25,9 @@ npx tsc --noEmit     # no hay paso de build: esto es el único chequeo estático
 npm run eval         # sale con código de error si baja la recuperación o el rechazo
 ```
 
+`.github/workflows/ci.yml` corre las dos cosas sobre `examples/notas` en cada PR y
+en `main`.
+
 No hay suite de tests ni linter. El eval cumple ese papel: es la única medida de
 si un cambio mejoró o empeoró el sistema.
 
@@ -59,7 +62,7 @@ que inventa suena igual de seguro cuando acierta y cuando no.
 ## Sobre los evals
 
 - `evals/questions.json` **no se versiona**: apunta a notas privadas. El repo
-  lleva `evals/questions.example.json` con el formato.
+  lleva `evals/questions.example.json`, con preguntas sobre `examples/notas`.
 - El set tiene que conservar **preguntas cuya respuesta no está en las notas**.
   Una corrida en verde a la que nunca se le dio algo que rechazar no prueba que
   el control esté encendido: prueba que no saltó, que es lo que se ve cuando está
@@ -71,7 +74,6 @@ que inventa suena igual de seguro cuando acierta y cuando no.
 
 ## Qué no aplica acá y por qué
 
-No hay servidor HTTP, ni autenticación, ni usuarios, ni integración continua. Es
-una herramienta de línea de comandos de un solo usuario que corre contra una base
-local. Meter capas, contratos o control de acceso sin el problema que los
+No hay servidor HTTP, ni autenticación, ni usuarios. Es una herramienta
+de línea de comandos de un solo usuario que corre contra una base local. Meter capas, contratos o control de acceso sin el problema que los
 justifique solo agrega código que mantener.

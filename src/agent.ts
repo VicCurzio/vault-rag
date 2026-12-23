@@ -40,15 +40,19 @@ const TOOLS: Anthropic.Tool[] = [
       type: "object",
       properties: {
         query: { type: "string", description: "Lo que se quiere encontrar, en lenguaje natural." },
-        limit: { type: "number", description: "Cuantos fragmentos traer. Por defecto 5." },
+        limit: { type: "number", description: "Cuantos fragmentos traer. Por defecto 5, maximo 10." },
       },
       required: ["query"],
     },
   },
 ];
 
+// El modelo elige cuantos fragmentos pedir, y cada uno se paga en la vuelta
+// siguiente: sin tope, un pedido de 500 mete medio vault en el contexto.
+const MAX_FRAGMENTS = 10;
+
 async function runTool(input: { query: string; limit?: number }): Promise<{ text: string; paths: string[] }> {
-  const all = await search(input.query, input.limit ?? 5);
+  const all = await search(input.query, Math.min(Math.max(Math.trunc(Number(input.limit)) || 5, 1), MAX_FRAGMENTS));
 
   // El corte por distancia se aplica aca y no en search(): la busqueda cruda
   // sirve para medir y para explorar, y queremos verla sin filtrar. Lo que no
@@ -113,6 +117,17 @@ export async function ask(question: string, maxTurns = 6): Promise<AgentResult> 
         .map((block) => block.text)
         .join("\n")
         .trim();
+
+      // Una respuesta cortada puede haber perdido justo la cita del final. Se
+      // avisa en vez de mostrarla como si estuviera entera.
+      if (response.stop_reason === "max_tokens") {
+        return {
+          answer: `${answer}\n\n[Respuesta cortada: llego al tope de largo.]`,
+          searches,
+          sources: [...sources],
+        };
+      }
+
       return { answer, searches, sources: [...sources] };
     }
 

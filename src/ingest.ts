@@ -9,7 +9,7 @@
 // de todo el proyecto, asi que una nota que no cambio no se vuelve a embeber.
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 
@@ -38,6 +38,11 @@ async function walk(dir: string, found: string[] = []): Promise<string[]> {
 
 const toRelative = (file: string) => relative(config.vaultPath, file).replaceAll("\\", "/");
 
+if (!existsSync(config.vaultPath)) {
+  console.error(`No existe la carpeta de VAULT_PATH: ${config.vaultPath}. Corregila en .env.`);
+  process.exit(1);
+}
+
 const all = await walk(config.vaultPath);
 const allowed = all.filter((file) => !config.isExcluded(toRelative(file)));
 const files = allowed.slice(0, limit);
@@ -61,19 +66,9 @@ if (config.excluded.length > 0) {
   console.log(`${all.length - allowed.length} notas excluidas por EXCLUDE_PATHS.`);
 }
 
-// La marca de "esto es historia" se recalcula siempre, sobre todas las notas ya
-// guardadas: depende de la ruta y no del contenido, asi que cambiar
-// DEMOTE_PATHS no tiene por que obligar a volver a calcular ningun vector.
-if (config.demoted.length > 0) {
-  const stored = await pool.query<{ id: string; path: string }>("select id, path from notes");
-  const ids = stored.rows.filter((row) => config.isDemoted(row.path)).map((row) => row.id);
-
-  await pool.query("update notes set demoted = (id = any($1::bigint[]))", [ids]);
-  console.log(`${ids.length} notas marcadas como historia por DEMOTE_PATHS.`);
-}
-
 let indexed = 0;
 let skipped = 0;
+let emptied = 0;
 let chunkCount = 0;
 
 for (const file of files) {
@@ -93,6 +88,13 @@ for (const file of files) {
 
   const { title, chunks } = parseNote(raw, basename(file, ".md"));
   if (chunks.length === 0) {
+    // Una nota que quedo vacia sale del indice: si no, su texto viejo seguiria
+    // apareciendo en las busquedas y el agente citaria algo que ya no esta.
+    if (existing.rows[0]) {
+      await pool.query("delete from notes where id = $1", [existing.rows[0].id]);
+      emptied += 1;
+      continue;
+    }
     skipped += 1;
     continue;
   }
@@ -154,5 +156,24 @@ for (const file of files) {
   if (indexed % 10 === 0) console.log(`  ${indexed} notas indexadas...`);
 }
 
+// La marca de "esto es historia" se recalcula siempre, sobre todas las notas ya
+// guardadas: depende de la ruta y no del contenido, asi que cambiar
+// DEMOTE_PATHS no tiene por que obligar a volver a calcular ningun vector.
+//
+// Va despues de guardar las notas, para que alcance a las nuevas, y corre aunque
+// la lista este vacia, para que vaciar DEMOTE_PATHS tambien desmarque.
+const stored = await pool.query<{ id: string; path: string }>("select id, path from notes");
+const demotedIds = stored.rows.filter((row) => config.isDemoted(row.path)).map((row) => row.id);
+
+await pool.query(
+  `update notes set demoted = (id = any($1::bigint[]))
+    where demoted <> (id = any($1::bigint[]))`,
+  [demotedIds],
+);
+if (config.demoted.length > 0) {
+  console.log(`${demotedIds.length} notas marcadas como historia por DEMOTE_PATHS.`);
+}
+
+if (emptied > 0) console.log(`${emptied} notas que quedaron vacias se sacaron del indice.`);
 console.log(`Listo: ${indexed} notas indexadas (${chunkCount} pedazos), ${skipped} sin cambios.`);
 await pool.end();

@@ -153,7 +153,11 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   // esta en el puesto 6 o en el 400? Son dos problemas distintos.
   const kIndex = args.indexOf("--k");
   const k = kIndex === -1 ? 5 : Number(args[kIndex + 1]);
-  const question = args.filter((_, i) => i !== kIndex && i !== kIndex + 1).join(" ");
+  // Sin --k no hay nada que sacar: con kIndex en -1, `kIndex + 1` es 0 y se
+  // llevaria puesta la primera palabra de la pregunta.
+  const question = (
+    kIndex === -1 ? args : args.filter((_, i) => i !== kIndex && i !== kIndex + 1)
+  ).join(" ");
 
   if (!question) {
     console.error('Uso: npm run search -- [--k 20] "tu pregunta"');

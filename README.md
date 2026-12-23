@@ -11,19 +11,27 @@ propia maquina: no hace falta API key ni tarjeta para indexar ni para buscar.
 ## Como corre
 
 ```bash
-cp .env.example .env     # completar VAULT_PATH
+cp .env.example .env     # viene apuntando a las notas de ejemplo
 npm install
 npm run db:up            # Postgres con pgvector en Docker, puerto 55432
 npm run migrate
-npm run ingest           # la primera vez descarga el modelo (~120 MB)
-npm run search -- "por que el build no corre en produccion"
+npm run ingest           # la primera vez descarga el modelo (~465 MB)
+npm run search -- "cuanto se cobra de seña al reservar"
+cp -n evals/questions.example.json evals/questions.json
 npm run eval
 ```
+
+Eso corre sobre `examples/notas`, doce notas inventadas de una app de reservas de
+canchas. El eval tiene que dar 10 de 10 en recuperacion y 4 de 4 en rechazo.
+
+**Para usar tus notas**, vacia la base (`docker compose down -v`, que borra todo lo
+indexado), cambia `VAULT_PATH` en `.env` y repeti desde `npm run db:up`. Las
+preguntas de `evals/questions.json` tambien hay que cambiarlas por propias.
 
 Para que el agente genere respuestas hace falta `ANTHROPIC_API_KEY` en `.env`:
 
 ```bash
-npm run ask -- "que decidimos sobre el ORM y por que"
+npm run ask -- "por que se eligio PostgreSQL y que se descarto"
 ```
 
 `search` y `eval` corren sin esa clave. Es a proposito: la parte medible del
@@ -59,6 +67,9 @@ sistema no depende de un servicio pago.
   que rechazar no prueba que el control este encendido.
 
 ## Lo que midio, y lo que eso enseno
+
+Medido sobre notas privadas, que no estan en el repo. Lo que se puede repetir es el
+eval de las notas de ejemplo, que es mas facil: son doce notas y no cientos.
 
 Primera corrida sobre 340 notas y 5338 pedazos:
 
@@ -183,10 +194,9 @@ conclusion.
 ## Estado
 
 Indexacion incremental, busqueda hibrida con tope por nota y menos peso al
-registro diario, agente con una herramienta y evals de
-recuperacion. Pendiente: evals sobre la respuesta generada (no solo sobre lo que
-se recupera), reordenamiento de resultados, y mas preguntas antes de seguir
-tocando perillas.
+registro diario, agente con una herramienta, evals de recuperacion y de la
+respuesta, y CI sobre las notas de ejemplo. Pendiente: mas preguntas antes de
+seguir tocando perillas.
 
 Las preguntas de evaluacion apuntan a notas privadas, asi que el repo lleva
-`evals/questions.example.json` con el formato y no el set real.
+`evals/questions.example.json`, sobre las notas de ejemplo, y no el set real.
