@@ -74,6 +74,7 @@ que inventa suena igual de seguro cuando acierta y cuando no.
 
 ## Qué no aplica acá y por qué
 
-No hay servidor HTTP, ni autenticación, ni usuarios. Es una herramienta
-de línea de comandos de un solo usuario que corre contra una base local. Meter capas, contratos o control de acceso sin el problema que los
-justifique solo agrega código que mantener.
+No hay servidor HTTP, ni autenticación, ni usuarios. Es una herramienta de línea
+de comandos de un solo usuario que corre contra una base local. Meter capas,
+contratos o control de acceso sin el problema que los justifique solo agrega
+código que mantener.

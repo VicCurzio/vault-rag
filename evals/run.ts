@@ -60,6 +60,14 @@ const cases: Case[] = JSON.parse(readFileSync(questionsPath, "utf8"))
 const present = cases.filter((item) => item.expect !== null);
 const absent = cases.filter((item) => item.expect === null);
 
+// Sin casos de los dos tipos la corrida daria verde sin haber probado nada.
+if (present.length === 0 || absent.length === 0) {
+  console.error(
+    "evals/questions.json necesita al menos una pregunta con respuesta y una sin respuesta (`expect: null`).",
+  );
+  process.exit(1);
+}
+
 let found = 0;
 let rejected = 0;
 

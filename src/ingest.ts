@@ -26,6 +26,11 @@ const force = args.includes("--all");
 const limitIndex = args.indexOf("--limit");
 const limit = limitIndex === -1 ? Infinity : Number(args[limitIndex + 1]);
 
+if (limitIndex !== -1 && !(Number.isInteger(limit) && limit > 0)) {
+  console.error("--limit necesita un numero entero mayor que cero. Ejemplo: npm run ingest -- --limit 50");
+  process.exit(1);
+}
+
 async function walk(dir: string, found: string[] = []): Promise<string[]> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (IGNORED.has(entry.name)) continue;

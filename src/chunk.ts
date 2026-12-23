@@ -66,7 +66,21 @@ export function parseNote(raw: string, fallbackTitle: string): ParsedNote {
     buffer = [];
   };
 
+  // Adentro de un bloque de codigo, `# instalar` es un comentario y no un titulo.
+  // Un bloque se cierra con la misma marca que lo abrio, igual o mas larga.
+  let fence: string | null = null;
+
   for (const line of lines) {
+    const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence === null) {
+      // Con comillas invertidas despues de la marca es codigo en linea, no un bloque.
+      if (mark && !(mark[1][0] === "`" && mark[2].includes("`"))) fence = mark[1];
+    } else {
+      if (mark && mark[1].startsWith(fence) && mark[2].trim() === "") fence = null;
+      buffer.push(line);
+      continue;
+    }
+
     const match = /^(#{1,6})\s+(.*)$/.exec(line);
     if (match) {
       flush();
