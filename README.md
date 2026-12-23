@@ -8,6 +8,21 @@ propia maquina: no hace falta API key ni tarjeta para indexar ni para buscar.
 > las notas, y toda afirmacion viene con la nota de la que salio. Si no lo
 > encuentra, dice que no sabe.
 
+## Como se ve
+
+Salida real sobre las notas de ejemplo del repo. El numero es la distancia: mas
+chico es mas parecido.
+
+```text
+$ npm run search -- --k 2 "por qué se cobra una seña"
+
+1. [0.107] Cobro de señas > Por qué  (Decisiones/0002-pagos.md)
+   Con reserva gratis, uno de cada cinco turnos quedaba vacío porque la gente no avisaba. Cobrar el total espantaba a los grupos que juntan la plata en el momento.
+
+2. [0.110] Cobro de señas > Decisión  (Decisiones/0002-pagos.md)
+   El club cobra una seña del 30% al reservar y el resto se paga en la cancha.
+```
+
 ## Como corre
 
 ```bash
