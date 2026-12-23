@@ -24,9 +24,9 @@ npm run eval
 Eso corre sobre `examples/notas`, doce notas inventadas de una app de reservas de
 canchas. El eval tiene que dar 10 de 10 en recuperacion y 4 de 4 en rechazo.
 
-**Para usar tus notas**, vacia la base (`docker compose down -v`, que borra todo lo
-indexado), cambia `VAULT_PATH` en `.env` y repeti desde `npm run db:up`. Las
-preguntas de `evals/questions.json` tambien hay que cambiarlas por propias.
+**Para usar tus notas**, cambia `VAULT_PATH` en `.env` y volve a correr
+`npm run ingest`: saca del indice lo que no esta en la carpeta nueva. Las preguntas
+de `evals/questions.json` tambien hay que cambiarlas por propias.
 
 Para que el agente genere respuestas hace falta `ANTHROPIC_API_KEY` en `.env`:
 
@@ -43,9 +43,11 @@ sistema no depende de un servicio pago.
 |---|---|
 | `src/chunk.ts` | Parte cada nota por titulos, con un tope de tamano y solape entre pedazos |
 | `src/embed.ts` | Convierte texto en vectores con un modelo local multilingue |
-| `src/ingest.ts` | Recorre el vault y guarda pedazos y vectores; saltea lo que no cambio |
+| `src/ingest.ts` | Recorre el vault y guarda pedazos y vectores; saltea lo que no cambio y saca lo que ya no existe |
 | `src/search.ts` | Busca por distancia coseno y devuelve los fragmentos mas cercanos |
-| `src/agent.ts` | El loop de herramientas: el modelo busca, lee y vuelve a buscar |
+| `src/agent.ts` | El loop de herramientas: el modelo busca, lee y vuelve a buscar, hasta cuatro veces |
+| `src/citations.ts` | Valida las citas: una respuesta sin fuente se corrige una vez o no se muestra |
+| `src/index-model.ts` | Avisa si el indice se hizo con otro modelo de embeddings |
 | `evals/run.ts` | Mide recuperacion y rechazo; sale con error si bajan |
 
 ## Por que esta armado asi
@@ -158,12 +160,12 @@ que el sistema existe para evitar. "Cito la nota esperada" se informa pero **no*
 corta — ahi se mezcla la recuperacion, que ya tiene su propio eval, y una
 respuesta correcta sacada de otra nota no es una falla del agente.
 
-El reconocedor de citas tiene sus propios casos a mano, incluidos dos que **tiene
-que rechazar**: una respuesta que dice no saber pero igual cita algo, y una que
-nombra la nota sin dar la ruta. Uno de esos casos encontro un error antes de
-gastar una sola llamada al modelo: con los parentesis dentro del patron, "A
-(a/b.md) y B (c/d.md)" contaba **una** cita en vez de dos, porque el patron se
-comia el renglon entero y cerraba en el ultimo `.md`.
+El reconocedor de citas tiene sus propios casos en `src/citations.test.ts`
+(`npm test`), incluidos los que **tiene que rechazar**: una respuesta que dice no
+saber pero igual agrega algo, y una que nombra la nota sin dar la ruta. El agente
+usa ese mismo reconocedor antes de mostrar una respuesta. Lo que controla es que
+haya citas y que sean de notas que leyo; que la nota diga lo que la respuesta
+afirma no lo puede comprobar.
 
 ## Lo que se probo y no quedo: reordenar con un segundo modelo
 

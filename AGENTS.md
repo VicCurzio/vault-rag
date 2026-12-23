@@ -21,23 +21,25 @@ npm run ask -- "una pregunta"    # el único que necesita ANTHROPIC_API_KEY
 ## Cómo se verifica
 
 ```bash
+npm test             # reconocimiento de citas y rechazos
 npx tsc --noEmit     # no hay paso de build: esto es el único chequeo estático
 npm run eval         # sale con código de error si baja la recuperación o el rechazo
 ```
 
-`.github/workflows/ci.yml` corre las dos cosas sobre `examples/notas` en cada PR y
+`.github/workflows/ci.yml` corre todo esto sobre `examples/notas` en cada PR y
 en `main`.
 
-No hay suite de tests ni linter. El eval cumple ese papel: es la única medida de
-si un cambio mejoró o empeoró el sistema.
+No hay linter, y `npm test` solo cubre las citas. Lo demás lo mide el eval: es la
+única medida de si un cambio mejoró o empeoró el sistema.
 
 ## La regla que no se rompe
 
 **El agente no responde nada que no haya leído en un resultado de búsqueda, y
 toda afirmación lleva al lado la nota de la que salió. Si no la encuentra, dice
-que no sabe.** Vive en el prompt de `src/agent.ts` y en el corte por distancia de
-`runTool`. Un cambio que la afloje deja el sistema peor que no tenerlo: un RAG
-que inventa suena igual de seguro cuando acierta y cuando no.
+que no sabe.** Vive en el prompt de `src/agent.ts`, en el corte por distancia de
+`runTool` y en `src/citations.ts`, que retiene una respuesta sin fuente válida.
+Un cambio que la afloje deja el sistema peor que no tenerlo: un RAG que inventa
+suena igual de seguro cuando acierta y cuando no.
 
 ## Qué no romper sin entender por qué está así
 
@@ -56,8 +58,11 @@ que inventa suena igual de seguro cuando acierta y cuando no.
 - **El umbral de rechazo está medido, no elegido.** Si se cambia el modelo o el
   cortado en pedazos, hay que volver a mirar las dos distribuciones que imprime
   el eval y recalcularlo. Un umbral heredado de otro modelo no significa nada.
-- **`EXCLUDE_PATHS` también borra lo ya indexado.** Dejar de agregar una carpeta
-  no la saca de las búsquedas.
+- **La ingesta borra del índice lo que no está en la carpeta**, sea porque la nota
+  ya no existe o por `EXCLUDE_PATHS`. Dejar de agregarla no la saca de las
+  búsquedas. Si no encuentra ninguna nota corta sin borrar nada.
+- **`embedding_model` guarda con qué modelo se indexó.** Buscar con otro no da
+  error en Postgres: da resultados sin sentido. Por eso se controla antes.
 
 ## Sobre los evals
 

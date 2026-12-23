@@ -17,6 +17,7 @@ import { parseNote } from "./chunk.ts";
 import { config } from "./config.ts";
 import { pool, toVector } from "./db.ts";
 import { embed } from "./embed.ts";
+import { prepareIndex } from "./index-model.ts";
 
 const IGNORED = new Set([".git", ".obsidian", "node_modules", ".claude", "dist", "build"]);
 const BATCH = 16;
@@ -54,20 +55,35 @@ const files = allowed.slice(0, limit);
 
 console.log(`${all.length} notas encontradas en ${config.vaultPath}`);
 
-// Excluir en el proximo indexado no alcanza: lo que ya esta guardado sigue
-// estando, y seguiria saliendo en las busquedas. Agregar una carpeta a
-// EXCLUDE_PATHS tiene que sacarla, no solo dejar de agregarla.
-if (config.excluded.length > 0) {
-  const stored = await pool.query<{ id: string; path: string }>("select id, path from notes");
-  const toRemove = stored.rows.filter((row) => config.isExcluded(row.path));
+// Una carpeta sin notas casi siempre es una ruta equivocada o un disco sin
+// montar. Se corta aca porque lo que sigue borra del indice lo que no encontro.
+if (all.length === 0) {
+  console.error("No hay ningun .md en esa carpeta. No se toco el indice; revisa VAULT_PATH en .env.");
+  process.exit(1);
+}
 
-  if (toRemove.length > 0) {
-    await pool.query("delete from notes where id = any($1::bigint[])", [
-      toRemove.map((row) => row.id),
-    ]);
-    console.log(`${toRemove.length} notas ya indexadas se borraron por EXCLUDE_PATHS.`);
+await prepareIndex(force);
+
+// No volver a indexar una nota no alcanza: lo que ya esta guardado seguiria
+// saliendo en las busquedas. Se saca lo que ya no existe en la carpeta y lo que
+// quedo en EXCLUDE_PATHS. Se compara contra todas las notas y no contra las que
+// recorta --limit, que solo acota cuanto se indexa.
+const current = new Set(allowed.map(toRelative));
+const indexedNotes = await pool.query<{ id: string; path: string }>("select id, path from notes");
+const toRemove = indexedNotes.rows.filter((row) => !current.has(row.path));
+
+if (toRemove.length > 0) {
+  await pool.query("delete from notes where id = any($1::bigint[])", [
+    toRemove.map((row) => row.id),
+  ]);
+  const byExclusion = toRemove.filter((row) => config.isExcluded(row.path)).length;
+  if (byExclusion > 0) console.log(`${byExclusion} notas ya indexadas se borraron por EXCLUDE_PATHS.`);
+  if (toRemove.length > byExclusion) {
+    console.log(`${toRemove.length - byExclusion} notas que ya no existen se sacaron del indice.`);
   }
+}
 
+if (config.excluded.length > 0) {
   console.log(`${all.length - allowed.length} notas excluidas por EXCLUDE_PATHS.`);
 }
 

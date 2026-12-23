@@ -9,6 +9,7 @@
 import { config } from "./config.ts";
 import { pool, toVector } from "./db.ts";
 import { embedOne } from "./embed.ts";
+import { assertSearchable } from "./index-model.ts";
 import { rerank } from "./rerank.ts";
 
 export type Hit = {
@@ -45,6 +46,8 @@ const MAX_PER_NOTE = 2;
 // los primeros puestos para que un resultado unico en la cima de una lista no
 // le gane a uno que aparece bien arriba en las dos.
 export async function search(question: string, limit = 5): Promise<Hit[]> {
+  await assertSearchable();
+
   const vector = toVector(await embedOne(question, "query"));
 
   // Con reordenado se traen mas candidatos de los que se van a devolver: el
