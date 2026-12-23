@@ -9,6 +9,7 @@
 import { config } from "./config.ts";
 import { pool, toVector } from "./db.ts";
 import { embedOne } from "./embed.ts";
+import { assertSearchable } from "./index-model.ts";
 import { rerank } from "./rerank.ts";
 
 export type Hit = {
@@ -45,6 +46,8 @@ const MAX_PER_NOTE = 2;
 // los primeros puestos para que un resultado unico en la cima de una lista no
 // le gane a uno que aparece bien arriba en las dos.
 export async function search(question: string, limit = 5): Promise<Hit[]> {
+  await assertSearchable();
+
   const vector = toVector(await embedOne(question, "query"));
 
   // Con reordenado se traen mas candidatos de los que se van a devolver: el
@@ -153,7 +156,11 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   // esta en el puesto 6 o en el 400? Son dos problemas distintos.
   const kIndex = args.indexOf("--k");
   const k = kIndex === -1 ? 5 : Number(args[kIndex + 1]);
-  const question = args.filter((_, i) => i !== kIndex && i !== kIndex + 1).join(" ");
+  // Sin --k no hay nada que sacar: con kIndex en -1, `kIndex + 1` es 0 y se
+  // llevaria puesta la primera palabra de la pregunta.
+  const question = (
+    kIndex === -1 ? args : args.filter((_, i) => i !== kIndex && i !== kIndex + 1)
+  ).join(" ");
 
   if (!question) {
     console.error('Uso: npm run search -- [--k 20] "tu pregunta"');

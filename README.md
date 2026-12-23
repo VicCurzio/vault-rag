@@ -8,22 +8,45 @@ propia maquina: no hace falta API key ni tarjeta para indexar ni para buscar.
 > las notas, y toda afirmacion viene con la nota de la que salio. Si no lo
 > encuentra, dice que no sabe.
 
+## Como se ve
+
+Salida real sobre las notas de ejemplo del repo. El numero es la distancia: mas
+chico es mas parecido.
+
+```text
+$ npm run search -- --k 2 "por qué se cobra una seña"
+
+1. [0.107] Cobro de señas > Por qué  (Decisiones/0002-pagos.md)
+   Con reserva gratis, uno de cada cinco turnos quedaba vacío porque la gente no avisaba. Cobrar el total espantaba a los grupos que juntan la plata en el momento.
+
+2. [0.110] Cobro de señas > Decisión  (Decisiones/0002-pagos.md)
+   El club cobra una seña del 30% al reservar y el resto se paga en la cancha.
+```
+
 ## Como corre
 
 ```bash
-cp .env.example .env     # completar VAULT_PATH
+cp .env.example .env     # viene apuntando a las notas de ejemplo
 npm install
 npm run db:up            # Postgres con pgvector en Docker, puerto 55432
 npm run migrate
-npm run ingest           # la primera vez descarga el modelo (~120 MB)
-npm run search -- "por que el build no corre en produccion"
+npm run ingest           # la primera vez descarga el modelo (~465 MB)
+npm run search -- "cuanto se cobra de seña al reservar"
+cp -n evals/questions.example.json evals/questions.json
 npm run eval
 ```
+
+Eso corre sobre `examples/notas`, doce notas inventadas de una app de reservas de
+canchas. El eval tiene que dar 10 de 10 en recuperacion y 4 de 4 en rechazo.
+
+**Para usar tus notas**, cambia `VAULT_PATH` en `.env` y volve a correr
+`npm run ingest`: saca del indice lo que no esta en la carpeta nueva. Las preguntas
+de `evals/questions.json` tambien hay que cambiarlas por propias.
 
 Para que el agente genere respuestas hace falta `ANTHROPIC_API_KEY` en `.env`:
 
 ```bash
-npm run ask -- "que decidimos sobre el ORM y por que"
+npm run ask -- "por que se eligio PostgreSQL y que se descarto"
 ```
 
 `search` y `eval` corren sin esa clave. Es a proposito: la parte medible del
@@ -35,9 +58,11 @@ sistema no depende de un servicio pago.
 |---|---|
 | `src/chunk.ts` | Parte cada nota por titulos, con un tope de tamano y solape entre pedazos |
 | `src/embed.ts` | Convierte texto en vectores con un modelo local multilingue |
-| `src/ingest.ts` | Recorre el vault y guarda pedazos y vectores; saltea lo que no cambio |
+| `src/ingest.ts` | Recorre el vault y guarda pedazos y vectores; saltea lo que no cambio y saca lo que ya no existe |
 | `src/search.ts` | Busca por distancia coseno y devuelve los fragmentos mas cercanos |
-| `src/agent.ts` | El loop de herramientas: el modelo busca, lee y vuelve a buscar |
+| `src/agent.ts` | El loop de herramientas: el modelo busca, lee y vuelve a buscar, hasta cuatro veces |
+| `src/citations.ts` | Valida las citas: una respuesta sin fuente se corrige una vez o no se muestra |
+| `src/index-model.ts` | Avisa si el indice se hizo con otro modelo de embeddings |
 | `evals/run.ts` | Mide recuperacion y rechazo; sale con error si bajan |
 
 ## Por que esta armado asi
@@ -59,6 +84,9 @@ sistema no depende de un servicio pago.
   que rechazar no prueba que el control este encendido.
 
 ## Lo que midio, y lo que eso enseno
+
+Medido sobre notas privadas, que no estan en el repo. Lo que se puede repetir es el
+eval de las notas de ejemplo, que es mas facil: son doce notas y no cientos.
 
 Primera corrida sobre 340 notas y 5338 pedazos:
 
@@ -147,12 +175,12 @@ que el sistema existe para evitar. "Cito la nota esperada" se informa pero **no*
 corta — ahi se mezcla la recuperacion, que ya tiene su propio eval, y una
 respuesta correcta sacada de otra nota no es una falla del agente.
 
-El reconocedor de citas tiene sus propios casos a mano, incluidos dos que **tiene
-que rechazar**: una respuesta que dice no saber pero igual cita algo, y una que
-nombra la nota sin dar la ruta. Uno de esos casos encontro un error antes de
-gastar una sola llamada al modelo: con los parentesis dentro del patron, "A
-(a/b.md) y B (c/d.md)" contaba **una** cita en vez de dos, porque el patron se
-comia el renglon entero y cerraba en el ultimo `.md`.
+El reconocedor de citas tiene sus propios casos en `src/citations.test.ts`
+(`npm test`), incluidos los que **tiene que rechazar**: una respuesta que dice no
+saber pero igual agrega algo, y una que nombra la nota sin dar la ruta. El agente
+usa ese mismo reconocedor antes de mostrar una respuesta. Lo que controla es que
+haya citas y que sean de notas que leyo; que la nota diga lo que la respuesta
+afirma no lo puede comprobar.
 
 ## Lo que se probo y no quedo: reordenar con un segundo modelo
 
@@ -183,10 +211,9 @@ conclusion.
 ## Estado
 
 Indexacion incremental, busqueda hibrida con tope por nota y menos peso al
-registro diario, agente con una herramienta y evals de
-recuperacion. Pendiente: evals sobre la respuesta generada (no solo sobre lo que
-se recupera), reordenamiento de resultados, y mas preguntas antes de seguir
-tocando perillas.
+registro diario, agente con una herramienta, evals de recuperacion y de la
+respuesta, y CI sobre las notas de ejemplo. Pendiente: mas preguntas antes de
+seguir tocando perillas.
 
 Las preguntas de evaluacion apuntan a notas privadas, asi que el repo lleva
-`evals/questions.example.json` con el formato y no el set real.
+`evals/questions.example.json`, sobre las notas de ejemplo, y no el set real.

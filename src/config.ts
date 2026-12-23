@@ -4,6 +4,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+// Un error de uso o de arranque se muestra en un renglon, sin el volcado de Node.
+// Vive aca porque es lo primero que carga cualquier comando. DEBUG=1 muestra todo.
+process.on("uncaughtException", (error: Error & { code?: string }) => {
+  if (process.env.DEBUG) console.error(error);
+  else if (error.code === "ECONNREFUSED") {
+    console.error("No se pudo conectar a la base. Corre `npm run db:up` o revisa DATABASE_URL en .env.");
+  } else console.error(`Error: ${error.message || error.code || error}\n(DEBUG=1 muestra el detalle.)`);
+  process.exit(1);
+});
+
 const envPath = resolve(import.meta.dirname, "..", ".env");
 
 if (existsSync(envPath)) {

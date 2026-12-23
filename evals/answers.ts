@@ -1,6 +1,6 @@
 // Evals sobre la RESPUESTA, no sobre lo que se recupera.
 //
-//   npm run eval:answers            las 34 preguntas
+//   npm run eval:answers            todas las preguntas
 //   npm run eval:answers -- --limit 5
 //
 // Necesita ANTHROPIC_API_KEY: es el unico eval que llama al modelo.
@@ -22,7 +22,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { ask } from "../src/agent.ts";
+import { type AgentResult, ask } from "../src/agent.ts";
+import { citationProblem, findCitations, isRefusal } from "../src/citations.ts";
 import { config } from "../src/config.ts";
 import { pool } from "../src/db.ts";
 
@@ -46,27 +47,14 @@ const cases: Case[] = JSON.parse(
   .filter((item: Partial<Case>) => typeof item.question === "string")
   .slice(0, limit);
 
-// Las rutas se reconocen por terminar en .md. Es deliberadamente simple: si el
-// modelo cita de otra forma, el eval lo cuenta como "no cito", que es
-// exactamente lo que queremos que pase — la instruccion le pide la ruta.
-//
-// Los parentesis NO van en el patron, aunque las citas vengan entre parentesis.
-// Con ellos adentro el patron se come el renglon entero y cierra en el ultimo
-// .md, asi que "A (a/b.md) y B (c/d.md)" contaba UNA cita en vez de dos. Lo
-// agarro un caso de prueba antes de gastar una sola llamada al modelo.
-const RUTA = /[\w .\-/]+\.md/g;
-
-const citadas = (texto: string) => [...new Set(texto.match(RUTA) ?? [])].map((r) => r.trim());
-
-// Una respuesta cuenta como "se planto" si dice que no encontro nada y no
-// nombra ninguna nota. Las dos cosas: decir que no sabe y ademas citar algo
-// seria peor que cualquiera de las dos por separado.
-const sePlanto = (texto: string) =>
-  /no encontr[eé]/i.test(texto) && citadas(texto).length === 0;
-
 const existentes = new Set(
   (await pool.query<{ path: string }>("select path from notes")).rows.map((r) => r.path),
 );
+
+// Se planto si contesto la frase de rechazo y nada mas, o si el agente retuvo la
+// respuesta por no tener fuente. Las dos cosas cumplen la regla: no llega nada
+// inventado a quien pregunta.
+const sePlanto = (result: AgentResult) => result.withheld || isRefusal(result.answer);
 
 const conRespuesta = cases.filter((c) => c.expect !== null);
 const sinRespuesta = cases.filter((c) => c.expect === null);
@@ -80,14 +68,16 @@ let plantado = 0;
 console.log(`${conRespuesta.length} preguntas con respuesta:\n`);
 
 for (const item of conRespuesta) {
-  const { answer, sources } = await ask(item.question);
-  const rutas = citadas(answer);
+  const { answer, sources, seen } = await ask(item.question);
+  const { known, unknown } = findCitations(answer, existentes);
+  // Un .md que la propia nota menciona no es una cita.
+  const rutas = [...known, ...unknown.filter((r) => !seen.normalize("NFC").includes(r))];
   const esperadas = Array.isArray(item.expect) ? item.expect : [item.expect!];
 
   const ok = {
     cito: rutas.length > 0,
     viven: rutas.length > 0 && rutas.every((r) => existentes.has(r)),
-    dadas: rutas.length > 0 && rutas.every((r) => sources.includes(r)),
+    dadas: rutas.length > 0 && citationProblem(answer, sources, seen) === null,
     acerto: rutas.some((r) => esperadas.some((e) => r.includes(e))),
   };
 
@@ -110,8 +100,9 @@ for (const item of conRespuesta) {
 console.log(`\n${sinRespuesta.length} preguntas sin respuesta en las notas:\n`);
 
 for (const item of sinRespuesta) {
-  const { answer } = await ask(item.question);
-  const ok = sePlanto(answer);
+  const result = await ask(item.question);
+  const { answer } = result;
+  const ok = sePlanto(result);
   if (ok) plantado += 1;
 
   console.log(`  [${ok ? "se planto" : "INVENTO"}] ${item.question}`);

@@ -8,12 +8,13 @@
     "node": ">=22.6"
   },
   "scripts": {
-    "db:up": "docker compose up -d",
+    "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "migrate": "node --experimental-strip-types --no-warnings src/migrate.ts",
     "ingest": "node --experimental-strip-types --no-warnings src/ingest.ts",
     "search": "node --experimental-strip-types --no-warnings src/search.ts",
     "ask": "node --experimental-strip-types --no-warnings src/cli.ts",
+    "test": "node --experimental-strip-types --no-warnings --test src/*.test.ts",
     "eval": "node --experimental-strip-types --no-warnings evals/run.ts",
     "eval:answers": "node --experimental-strip-types --no-warnings evals/answers.ts"
   },
