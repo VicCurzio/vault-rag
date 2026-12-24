@@ -28,11 +28,6 @@ export type Hit = {
   score: number;
 };
 
-// Cuantos candidatos trae cada busqueda antes de fusionar. Mas alto da mejor
-// chance de rescatar algo que una sola de las dos hundio, y cuesta poco: el
-// trabajo caro (el embedding de la pregunta) ya se hizo.
-const POOL_SIZE = 50;
-
 // Cuantos pedazos de una misma nota pueden ocupar lugar en el resultado. Dos
 // deja contexto suficiente de la nota que acerto sin tapar a las demas.
 const MAX_PER_NOTE = 2;
@@ -117,7 +112,7 @@ export async function search(question: string, limit = 5): Promise<Hit[]> {
       where per_note <= $5
       order by score desc, distance asc
       limit $4`,
-    [vector, question, POOL_SIZE, fetchLimit, MAX_PER_NOTE, config.demoteFactor, config.hybrid],
+    [vector, question, config.searchCandidates, fetchLimit, MAX_PER_NOTE, config.demoteFactor, config.hybrid],
   );
 
   const hits = result.rows.map((row) => ({

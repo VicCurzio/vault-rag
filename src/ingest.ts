@@ -91,8 +91,9 @@ let indexed = 0;
 let skipped = 0;
 let emptied = 0;
 let chunkCount = 0;
+const failed: string[] = [];
 
-for (const file of files) {
+async function indexNote(file: string): Promise<void> {
   const raw = readFileSync(file, "utf8");
   const path = toRelative(file);
   const hash = createHash("sha256").update(raw).digest("hex");
@@ -104,7 +105,7 @@ for (const file of files) {
 
   if (!force && existing.rows[0]?.hash === hash) {
     skipped += 1;
-    continue;
+    return;
   }
 
   const { title, chunks } = parseNote(raw, basename(file, ".md"));
@@ -114,10 +115,10 @@ for (const file of files) {
     if (existing.rows[0]) {
       await pool.query("delete from notes where id = $1", [existing.rows[0].id]);
       emptied += 1;
-      continue;
+      return;
     }
     skipped += 1;
-    continue;
+    return;
   }
 
   // Lo que se embebe no es lo mismo que lo que se guarda.
@@ -177,6 +178,17 @@ for (const file of files) {
   if (indexed % 10 === 0) console.log(`  ${indexed} notas indexadas...`);
 }
 
+// Una nota que falla no frena a las demas. La que ya estaba indexada conserva su
+// version anterior, y se reintenta en la proxima corrida porque su hash no cambio.
+for (const file of files) {
+  try {
+    await indexNote(file);
+  } catch (error) {
+    failed.push(toRelative(file));
+    console.error(`  fallo ${toRelative(file)}: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
 // La marca de "esto es historia" se recalcula siempre, sobre todas las notas ya
 // guardadas: depende de la ruta y no del contenido, asi que cambiar
 // DEMOTE_PATHS no tiene por que obligar a volver a calcular ningun vector.
@@ -197,4 +209,8 @@ if (config.demoted.length > 0) {
 
 if (emptied > 0) console.log(`${emptied} notas que quedaron vacias se sacaron del indice.`);
 console.log(`Listo: ${indexed} notas indexadas (${chunkCount} pedazos), ${skipped} sin cambios.`);
+if (failed.length > 0) {
+  console.error(`${failed.length} notas fallaron y no se actualizaron: ${failed.join(", ")}`);
+  process.exitCode = 1;
+}
 await pool.end();
