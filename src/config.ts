@@ -110,4 +110,9 @@ export const config = {
   // el modelo lea lo que trajo y decida; el umbral solo corta lo grosero antes
   // de llegar a el.
   absentThreshold: 0.15,
+
+  // Cuantos candidatos trae cada busqueda antes de fusionar. Mas alto da mejor
+  // chance de rescatar algo que una sola de las dos hundio, y cuesta poco: el
+  // trabajo caro (el embedding de la pregunta) ya se hizo.
+  searchCandidates: 50,
 };

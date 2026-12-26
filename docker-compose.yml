@@ -10,8 +10,11 @@ services:
     # instalado en Windows, y en Windows dos procesos pueden quedar escuchando
     # el mismo puerto sin error: gana cualquiera, y la conexion termina en el
     # Postgres equivocado con un "password authentication failed" enganoso.
+    #
+    # 127.0.0.1: sin eso Docker publica el puerto en todas las interfaces, y las
+    # notas quedan al alcance de la red local con la clave de arriba.
     ports:
-      - "55432:5432"
+      - "127.0.0.1:55432:5432"
     volumes:
       - vault-rag-data:/var/lib/postgresql/data
     healthcheck:

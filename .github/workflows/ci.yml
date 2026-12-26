@@ -36,3 +36,12 @@ jobs:
         shell: bash
         run: npm run -s search -- "cuanto se cobra de seña al reservar" | grep "Decisiones/0002-pagos.md"
       - run: npm run eval
+      - name: Una nota rota no frena a las que siguen
+        shell: bash
+        run: |
+          printf 'rota \0 rota' > "examples/notas/zz-1.md"
+          echo "nota sana" > "examples/notas/zz-2.md"
+          if npm run -s ingest > salida.txt 2>&1; then cat salida.txt; exit 1; fi
+          cat salida.txt
+          grep "fallo zz-1.md" salida.txt
+          grep "Listo: 1 notas indexadas" salida.txt

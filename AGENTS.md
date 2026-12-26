@@ -15,7 +15,8 @@ npm run migrate
 npm run ingest       # incremental; --all fuerza todo, --limit N acota
 npm run search -- [--k 20] "una pregunta"
 npm run eval
-npm run ask -- "una pregunta"    # el único que necesita ANTHROPIC_API_KEY
+npm run ask -- "una pregunta"    # necesita ANTHROPIC_API_KEY
+npm run eval:answers             # mide la respuesta generada; también la necesita
 ```
 
 ## Cómo se verifica
